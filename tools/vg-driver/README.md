@@ -7,7 +7,7 @@ Build and run the live suite from the repository root.
 ```sh
 cargo build --locked --manifest-path tools/vg-driver/Cargo.toml
 GC_VG_DRIVER="$PWD/tools/vg-driver/target/debug/vg-driver" \
-  cargo test -p gamepad-capture-sys --features live -- --ignored
+  cargo test -p gamepad-capture-sys -p gamepad-capture-linux --features live -- --ignored
 ```
 
 The driver creates one Xbox Series uinput pad in Direct mode and flushes a

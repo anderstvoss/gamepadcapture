@@ -391,3 +391,6 @@ mod tests {
         assert_eq!(kernel_result("EVIOCGVERSION", Ok(7)), Ok(7));
     }
 }
+
+mod read;
+pub use read::{EventReadError, InputRecord, read_input_events};
