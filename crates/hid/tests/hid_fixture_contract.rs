@@ -1,6 +1,4 @@
-#![cfg(feature = "hid")]
-
-use gamepad_capture::hid::{
+use gamepad_capture_hid::hid::{
     EndpointPairing, HidDescriptor, HidFixture, frame_report, pair_endpoint,
 };
 

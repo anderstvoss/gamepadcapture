@@ -9,14 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-gamepad-capture = { path = "..", features = ["hid"] }
-
-[[bin]]
-name = "profile_selection"
-path = "fuzz_targets/profile_selection.rs"
-test = false
-doc = false
-bench = false
+gamepad-capture-hid = { path = "../crates/hid" }
 
 [[bin]]
 name = "hid_descriptor_report"

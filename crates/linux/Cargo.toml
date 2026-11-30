@@ -1,0 +1,11 @@
+[package]
+name = "gamepad-capture-linux"
+description = "Linux native controller capture backend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
