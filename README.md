@@ -14,8 +14,9 @@ provides the virtual controller.
 | `capture-lab` | Controller inspection, recording and latency reporting |
 | `gamepad-capture-hid` | Experimental HID descriptor and report parser |
 
-The first four crates are buildable skeletons. The parked HID parser and its
-synthetic fixture tests run without device access. The previous implementation
+The sys crate provides Linux evdev ioctl wrappers with device-free unit tests
+and an opt-in virtual-kernel suite. The core, Linux backend and capture-lab
+are skeletons. The HID parser has its own synthetic fixture tests. The previous implementation
 and fixtures are preserved in the [`legacy-0.1` tag](https://github.com/anderstvoss/gamepadcapture/tree/legacy-0.1).
 
 Use the pinned Rust 1.95.0 toolchain. The workspace minimum supported Rust
@@ -27,7 +28,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-See the [dev setup](docs/DEV_SETUP.md) for the HID fuzz job and future live
+See the [dev setup](docs/DEV_SETUP.md) for the HID fuzz job and live ioctl
 checks, the [architecture](ARCHITECTURE.md) for the capture contract, and the
 [rebuild plan](docs/REBUILD_PLAN.md) for the implementation gates.
 

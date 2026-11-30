@@ -13,3 +13,15 @@ unsafe_op_in_unsafe_fn = "deny"
 [lints.clippy]
 all = "deny"
 pedantic = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[features]
+live = []
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+rustix = { version = "1.1", features = ["fs"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
