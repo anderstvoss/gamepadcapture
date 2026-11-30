@@ -36,9 +36,10 @@ limited to the test controller and the active local session. A group-based
 uinput rule needs the account in the group named by the installed rule.
 Agents document requirements and leave host configuration to the owner.
 
-The [rebuild plan](REBUILD_PLAN.md) defines the live driver and contract
-suite to be introduced in later steps. The hardware tier requires a real
-controller and follows [hardware validation](HARDWARE_VALIDATION.md).
+The [vg-driver instructions](../tools/vg-driver/README.md) build the separate
+harness and run the opt-in ioctl tests. The harness creates and closes its own
+virtual pad. The hardware tier requires a real controller and follows
+[hardware validation](HARDWARE_VALIDATION.md).
 
 ## HID fuzzing
 

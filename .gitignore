@@ -12,3 +12,4 @@
 /fuzz/corpus/
 /fuzz/artifacts/
 /fuzz/coverage/
+/tools/vg-driver/target/
