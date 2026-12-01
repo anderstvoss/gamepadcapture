@@ -118,7 +118,7 @@ fn admission_is_exact_and_exclusions_apply_to_physical_sources() {
 
     session.set_policy(Policy {
         admit_virtual: AdmitVirtual::Only(vec!["allowed".into()]),
-        exclude: vec![Exclude::Source(source), Exclude::Sysfs("actual".into())],
+        exclude: vec![Exclude::Source(source)],
         ..Policy::default()
     });
     let events = session.drain().unwrap();
@@ -128,6 +128,14 @@ fn admission_is_exact_and_exclusions_apply_to_physical_sources() {
     ] if evidence.sysfs_path == Some("allowed".into())));
     assert_eq!(session.state(source), None);
     assert!(session.drain().unwrap().is_empty());
+    let mut by_path = Session::new(
+        Replay::new(devices(), vec![]),
+        Policy {
+            exclude: vec![Exclude::Sysfs("actual".into())],
+            ..Policy::default()
+        },
+    );
+    assert!(by_path.drain().unwrap().is_empty());
 }
 
 #[test]
@@ -246,7 +254,8 @@ fn resync_discards_buffered_press_and_preserves_queued_axes_and_misc() {
 fn unplug_drops_partial_replug_gets_new_identity_and_failure_is_isolated() {
     let mut pad = device("a", Provenance::Physical, 0);
     Arc::make_mut(&mut pad.candidate.evidence).unique = Some("synthetic-token".into());
-    let other = device("b", Provenance::Physical, 0);
+    let mut other = device("b", Provenance::Physical, 0);
+    Arc::make_mut(&mut other.candidate.evidence).phys = Some("synthetic-port".into());
     let mut session = Session::new(
         Replay::new(
             vec![pad.clone(), other],
@@ -324,4 +333,35 @@ fn opening_boundary_keeps_non_key_records_after_the_baseline() {
             snapshot: snapshot(false, 44)
         })
     );
+}
+
+#[test]
+fn anonymous_reconnect_does_not_promote_endpoint_path_to_topology() {
+    let pad = device("anonymous", Provenance::Physical, 0);
+    let mut session = Session::new(
+        Replay::new(
+            vec![pad.clone()],
+            vec![
+                step(
+                    1,
+                    Action::Unplug {
+                        endpoint: "anonymous".into(),
+                        partial: vec![],
+                    },
+                ),
+                step(2, Action::Replug(pad)),
+            ],
+        ),
+        Policy::default(),
+    );
+    let events = session.drain().unwrap();
+    let (first, prior) = attached(&session, &events, Access::Exclusive, AXIS, 0);
+    let events = advance(&mut session);
+    detached(&session, &events, first);
+    let events = advance(&mut session);
+    let (next, key) = attached(&session, &events, Access::Exclusive, AXIS, 0);
+    assert_ne!(next, first);
+    assert_eq!(prior.stability(), Stability::ConnectionOnly);
+    assert_eq!(key.stability(), Stability::ConnectionOnly);
+    assert_ne!(prior, key);
 }

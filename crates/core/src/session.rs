@@ -2,10 +2,7 @@ use std::{
     collections::BTreeMap,
     fmt,
     path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -17,10 +14,11 @@ pub struct SourceId(u64);
 
 impl SourceId {
     fn next() -> Result<Self, Error> {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .map(Self)
-            .map_err(|_| Error::Exhausted)
+        static NEXT: Mutex<u64> = Mutex::new(1);
+        let mut next = NEXT.lock().unwrap_or_else(PoisonError::into_inner);
+        let id = Self(*next);
+        *next = next.checked_add(1).ok_or(Error::Exhausted)?;
+        Ok(id)
     }
 }
 
@@ -99,12 +97,13 @@ impl Evidence {
                 unique: unique.clone(),
             };
         }
+        // A canonical event-node path may include incarnation-specific
+        // input/event numbers. Keep it for admission and discovery evidence.
         let location = self
             .phys
             .as_ref()
             .filter(|text| !text.trim().is_empty())
-            .map(PathBuf::from)
-            .or_else(|| self.sysfs_path.clone());
+            .map(PathBuf::from);
         location.map_or(PhysicalKey::Connection(source), |location| {
             PhysicalKey::Topology {
                 bus: self.bus,
