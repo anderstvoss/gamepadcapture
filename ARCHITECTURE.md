@@ -67,9 +67,23 @@ Rules the design must hold (each maps to an issue 28 spec):
    kernel order, native codes and values. `seq` is monotonic per source. On `SYN_DROPPED`:
    discard the partial frame, drain to the next `SYN_REPORT`, re-read keys and every
    advertised axis, and emit `Resynced` with the full snapshot.
+   **Snapshot boundary (decided 2026-12-01).** Attach and overrun recovery use one
+   procedure: (a) discard every event already read into userspace but not yet delivered,
+   whole frames included, and count them; (b) read every advertised axis with
+   `EVIOCGABS`; (c) read keys with `EVIOCGKEY` last; (d) emit `Attached`/`Resynced` with
+   those levels; (e) resume folding with the next `read()`. Why: `EVIOCGKEY` copies the
+   key bitmap and flushes queued `EV_KEY` events in one locked step (evdev.c
+   `evdev_handle_get_val` -> `__evdev_flush_queue`), so the bitmap already reflects
+   everything queued or buffered before it; applying buffered events afterwards can
+   leave a released key held. `EVIOCGABS` does not flush, so frames after the boundary
+   may repeat axis values older than the snapshot; folding them normally converges,
+   because every later change is queued behind them. Frames after the boundary may lack
+   key events the flush removed (and the kernel drops groups left empty); that is
+   expected. Never synthesize frames or deltas from a snapshot.
 4. **Levels are first-class (S4).** `Attached` carries a kernel-read baseline (key bitmap,
-   every advertised axis value) before any frame. `session.state(source)` returns every
-   advertised key and axis with its native value and the `seq` it reflects.
+   every advertised axis value) before any frame. A snapshot is separately sampled
+   current levels (keys exact, each axis read on its own), not one kernel frame.
+   `session.state(source)` returns every advertised key and axis with its native value and the `seq` it reflects.
 5. **Monotonic time (S5).** Set `CLOCK_MONOTONIC` with `EVIOCSCLOCKID` before reading.
    Each frame carries the kernel timestamp of its `SYN_REPORT` and a monotonic
    `delivered_at` taken when the frame is handed to the caller.

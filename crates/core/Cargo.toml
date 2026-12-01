@@ -12,3 +12,6 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
+
+[features]
+testkit = []
