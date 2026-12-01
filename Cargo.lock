@@ -18,13 +18,16 @@ version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
- "libc",
+ "libc 0.2.191",
  "windows-sys",
 ]
 
 [[package]]
 name = "gamepad-capture"
 version = "0.2.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "gamepad-capture-hid"
@@ -37,12 +40,20 @@ dependencies = [
 [[package]]
 name = "gamepad-capture-linux"
 version = "0.2.0"
+dependencies = [
+ "gamepad-capture",
+ "gamepad-capture-sys",
+ "rustix",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gamepad-capture-sys"
 version = "0.2.0"
 dependencies = [
- "libc",
+ "libc 0.2.191",
+ "libc 1.0.0-alpha.5",
  "rustix",
  "serde",
  "serde_json",
@@ -59,6 +70,12 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "libc"
+version = "1.0.0-alpha.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ecfc42efee5fa7862fa4badf58bd49e673ada5589598c19152669bc7433fca84"
 
 [[package]]
 name = "linux-raw-sys"
@@ -98,7 +115,7 @@ checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
 dependencies = [
  "bitflags",
  "errno",
- "libc",
+ "libc 0.2.191",
  "linux-raw-sys",
  "windows-sys",
 ]

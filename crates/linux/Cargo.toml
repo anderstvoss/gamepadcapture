@@ -9,3 +9,15 @@ repository.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+live = []
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gamepad-capture = { path = "../core", version = "0.2.0" }
+gamepad-capture-sys = { path = "../sys", version = "0.2.0" }
+rustix = { version = "1.1", features = ["event", "fs", "time"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true

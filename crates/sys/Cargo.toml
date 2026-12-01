@@ -20,6 +20,8 @@ live = []
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+# Use the uniform input_event timestamp fields on both time32 and time64.
+libc-event = { package = "libc", version = "=1.0.0-alpha.5", default-features = false }
 rustix = { version = "1.1", features = ["fs"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

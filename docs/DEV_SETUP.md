@@ -37,7 +37,7 @@ uinput rule needs the account in the group named by the installed rule.
 Agents document requirements and leave host configuration to the owner.
 
 The [vg-driver instructions](../tools/vg-driver/README.md) build the separate
-harness and run the opt-in ioctl tests. The harness creates and closes its own
+harness and run the opt-in ioctl and Linux-reader tests. The harness creates and closes its own
 virtual pad. The hardware tier requires a real controller and follows
 [hardware validation](HARDWARE_VALIDATION.md).
 

@@ -1,6 +1,7 @@
 # Capture architecture
 
-Step 1 establishes the workspace. This document describes the target for the
+The workspace has per-node Linux discovery, native frame reading, and hotplug.
+This document describes the target for the
 [Xbox Series passthrough proof of concept](https://github.com/anderstvoss/gamepadcapture/issues/28).
 The [rebuild plan](docs/REBUILD_PLAN.md) tracks implementation.
 
@@ -116,6 +117,12 @@ Rust toolchain supports. Nothing in the code names an architecture.
    difference, fix the root cause in the shared code, add a test that pins the case (a unit
    test with a constructed `input_event`, or a fixture), and note it in
    `docs/PORTABILITY.md`. Do not add per-architecture code paths to make a test pass.
+
+The input-event read wrapper in `crates/sys` pins libc 1.0.0-alpha.5 for
+`input_event`. This binding gives the timestamp fields consistent names across
+time32 and time64 layouts. The existing ioctl wrappers use libc 0.2. The
+[upstream input-event binding](https://github.com/rust-lang/libc/blob/1.0.0-alpha.5/src/unix/linux_like/linux/mod.rs#L98)
+defines the kernel layout.
 
 ### Fixture format v2
 
