@@ -66,7 +66,9 @@ pub enum StreamItem {
     Frame(Frame),
     /// The reader discarded records through the report boundary that ended
     /// the overrun. Query a fresh baseline with [`Reader::snapshot`].
-    Overrun,
+    Overrun {
+        discarded: u64,
+    },
 }
 
 /// Result of one nonblocking reader pass.
@@ -76,6 +78,8 @@ pub enum ReadOutcome {
     Items(Vec<StreamItem>),
     /// The source ended. Any partial frame has been discarded.
     End,
+    /// The descriptor currently has no complete kernel records to read.
+    Idle,
 }
 
 /// Current global key bitmap and every advertised absolute axis value.
@@ -88,7 +92,7 @@ pub struct Snapshot {
 #[derive(Default)]
 struct Assembly {
     pending: Vec<NativeEvent>,
-    discarding: bool,
+    discarded: Option<u64>,
 }
 
 fn assemble(mut state: Assembly, input: &[NativeEvent]) -> (Assembly, Vec<StreamItem>) {
@@ -96,12 +100,19 @@ fn assemble(mut state: Assembly, input: &[NativeEvent]) -> (Assembly, Vec<Stream
     for &event in input {
         match (event.event_type, event.code) {
             (EV_SYN, SYN_DROPPED) => {
+                let pending = count(state.pending.len());
                 state.pending.clear();
-                state.discarding = true;
+                state.discarded = Some(
+                    state
+                        .discarded
+                        .unwrap_or(0)
+                        .saturating_add(pending)
+                        .saturating_add(1),
+                );
             }
-            (EV_SYN, SYN_REPORT) if state.discarding => {
-                state.discarding = false;
-                output.push(StreamItem::Overrun);
+            (EV_SYN, SYN_REPORT) if state.discarded.is_some() => {
+                let discarded = state.discarded.take().unwrap_or(0).saturating_add(1);
+                output.push(StreamItem::Overrun { discarded });
             }
             (EV_SYN, SYN_REPORT) => {
                 output.push(StreamItem::Frame(Frame {
@@ -109,11 +120,17 @@ fn assemble(mut state: Assembly, input: &[NativeEvent]) -> (Assembly, Vec<Stream
                     kernel_time: event.kernel_time,
                 }));
             }
-            _ if !state.discarding => state.pending.push(event),
-            _ => {}
+            _ => match state.discarded.as_mut() {
+                Some(discarded) => *discarded = discarded.saturating_add(1),
+                None => state.pending.push(event),
+            },
         }
     }
     (state, output)
+}
+
+pub(crate) fn count(length: usize) -> u64 {
+    u64::try_from(length).unwrap_or(u64::MAX)
 }
 
 /// Owns a single read-only, nonblocking evdev descriptor and its frame assembler.
@@ -139,7 +156,10 @@ impl Reader {
     /// Returns a typed open, clock setup, or grab failure. Exclusive access
     /// fails closed, including `EBUSY` when another reader holds the grab.
     pub fn open(path: &Path, access: Access) -> Result<Self, OpenError> {
-        let fd = open_node(path).map_err(OpenError::Io)?;
+        Self::from_fd(open_node(path).map_err(OpenError::Io)?, access)
+    }
+
+    pub(crate) fn from_fd(fd: OwnedFd, access: Access) -> Result<Self, OpenError> {
         sys::set_clock_id(fd.as_fd(), ClockId::Monotonic as i32).map_err(OpenError::Clock)?;
         if access == Access::Exclusive {
             sys::set_grab(fd.as_fd(), true).map_err(OpenError::Grab)?;
@@ -168,16 +188,18 @@ impl Reader {
             return Ok(ReadOutcome::End);
         }
         let mut readiness = [PollFd::new(&self.fd, PollFlags::IN)];
-        match poll(
-            &mut readiness,
-            Some(&Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            }),
-        ) {
-            Ok(_) => {}
-            Err(Errno::INTR) => return Ok(ReadOutcome::Items(Vec::new())),
-            Err(error) => return Err(EventReadError::Kernel(error)),
+        loop {
+            match poll(
+                &mut readiness,
+                Some(&Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                }),
+            ) {
+                Ok(_) => break,
+                Err(Errno::INTR) => {}
+                Err(error) => return Err(EventReadError::Kernel(error)),
+            }
         }
         let flags = readiness[0].revents();
         if flags.intersects(PollFlags::ERR | PollFlags::HUP) {
@@ -187,18 +209,21 @@ impl Reader {
             return Err(EventReadError::Kernel(Errno::BADF));
         }
         if !flags.contains(PollFlags::IN) {
-            return Ok(ReadOutcome::Items(Vec::new()));
+            return Ok(ReadOutcome::Idle);
         }
 
-        let batch = match sys::read_input_events(self.fd.as_fd()) {
-            Ok(batch) => batch
-                .map(|result| result.map(native_event))
-                .collect::<Result<Vec<_>, _>>()?,
-            Err(EventReadError::Kernel(Errno::NODEV)) => return Ok(self.end()),
-            Err(EventReadError::Kernel(Errno::AGAIN | Errno::INTR)) => {
-                return Ok(ReadOutcome::Items(Vec::new()));
+        let batch = loop {
+            match sys::read_input_events(self.fd.as_fd()) {
+                Ok(batch) => {
+                    break batch
+                        .map(|result| result.map(native_event))
+                        .collect::<Result<Vec<_>, _>>()?;
+                }
+                Err(EventReadError::Kernel(Errno::NODEV)) => return Ok(self.end()),
+                Err(EventReadError::Kernel(Errno::AGAIN)) => return Ok(ReadOutcome::Idle),
+                Err(EventReadError::Kernel(Errno::INTR)) => {}
+                Err(error) => return Err(error),
             }
-            Err(error) => return Err(error),
         };
         if batch.is_empty() {
             return Ok(self.end());
@@ -215,15 +240,23 @@ impl Reader {
         ReadOutcome::End
     }
 
-    /// Sample current key and absolute axis levels without consuming frames.
-    /// The kernel serves these ioctls separately, so the result is not atomic
-    /// across controls.
+    pub(crate) const fn overrun_pending(&self) -> bool {
+        self.assembly.discarded.is_some()
+    }
+
+    pub(crate) fn discard_pending(&mut self) -> u64 {
+        let pending = mem::take(&mut self.assembly);
+        count(pending.pending.len()).saturating_add(pending.discarded.unwrap_or(0))
+    }
+
+    /// Sample absolute axes separately, then sample keys. The key query also
+    /// flushes queued key events from this descriptor. Discard any undelivered
+    /// userspace records before using this as an attach or resync boundary.
     ///
     /// # Errors
     /// Returns a typed ioctl error if any state or capability query fails.
     pub fn snapshot(&self) -> Result<Snapshot, IoctlError> {
         let fd = self.as_fd();
-        let pressed_keys = sys::key_state(fd)?;
         let events = sys::event_bits(fd, 0)?;
         let mut axes = BTreeMap::new();
         if events.contains(EV_ABS) {
@@ -232,6 +265,7 @@ impl Reader {
                 axes.insert(code, sys::absolute_info(fd, code)?.value);
             }
         }
+        let pressed_keys = sys::key_state(fd)?;
         Ok(Snapshot { pressed_keys, axes })
     }
 }
@@ -333,7 +367,13 @@ mod tests {
         let (state, output) = assemble(Assembly::default(), &[pending, dropped, discarded]);
         assert!(output.is_empty());
         let (_, output) = assemble(state, &[discarded, boundary, fresh, report]);
-        assert_eq!(output, [StreamItem::Overrun, frame(&[fresh], report)]);
+        assert_eq!(
+            output,
+            [
+                StreamItem::Overrun { discarded: 5 },
+                frame(&[fresh], report)
+            ]
+        );
     }
 
     #[test]
@@ -341,7 +381,7 @@ mod tests {
         let dropped = event(EV_SYN, SYN_DROPPED, 1);
         let boundary = event(EV_SYN, SYN_REPORT, 2);
         let (_, output) = assemble(Assembly::default(), &[dropped, boundary]);
-        assert_eq!(output, [StreamItem::Overrun]);
+        assert_eq!(output, [StreamItem::Overrun { discarded: 2 }]);
     }
     #[test]
     fn hangup_discards_partial_frame_and_stays_ended() {
@@ -353,7 +393,7 @@ mod tests {
             access: Access::Shared,
             assembly: Assembly {
                 pending: vec![event(1, 42, 1)],
-                discarding: false,
+                discarded: None,
             },
             ended: false,
         };

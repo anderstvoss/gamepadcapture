@@ -1,11 +1,12 @@
 use std::{
+    collections::BTreeMap,
     ffi::{OsStr, OsString},
     fmt, fs, io,
     os::{fd::AsFd, unix::ffi::OsStrExt},
     path::{Path, PathBuf},
 };
 
-use gamepad_capture::Provenance;
+use gamepad_capture::{AxisRange, Provenance};
 use gamepad_capture_sys::{self as sys, IoctlError};
 use rustix::{
     fs::{FileType, fstat, major, minor},
@@ -40,6 +41,7 @@ pub struct Device {
     pub event_types: Vec<u16>,
     pub keys: Vec<u16>,
     pub axes: Vec<u16>,
+    pub axis_ranges: BTreeMap<u16, AxisRange>,
 }
 
 /// Inventory and per-endpoint issues from one scan.
@@ -217,6 +219,21 @@ fn describe(
         id.bustype,
         evidence.has_bus,
     );
+    let axes = controls(EV_ABS, MAX_AXIS)?;
+    let mut axis_ranges = BTreeMap::new();
+    for &code in &axes {
+        let info = sys::absolute_info(fd, code)?;
+        axis_ranges.insert(
+            code,
+            AxisRange {
+                minimum: info.minimum,
+                maximum: info.maximum,
+                fuzz: info.fuzz,
+                flat: info.flat,
+                resolution: info.resolution,
+            },
+        );
+    }
     Ok(Device {
         event_node: event_node.to_path_buf(),
         sysfs_path: evidence.path,
@@ -233,7 +250,8 @@ fn describe(
             .filter(|&code| types.contains(code))
             .collect(),
         keys: controls(EV_KEY, MAX_KEY)?,
-        axes: controls(EV_ABS, MAX_AXIS)?,
+        axes,
+        axis_ranges,
     })
 }
 
