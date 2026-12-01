@@ -34,8 +34,10 @@ fn assert_press_and_release(reader: &mut Reader) {
     let mut edges = Vec::new();
     until(
         || {
-            let ReadOutcome::Items(items) = reader.read().expect("read evdev frames") else {
-                panic!("pad disappeared while playing inputs");
+            let items = match reader.read().expect("read evdev frames") {
+                ReadOutcome::Items(items) => items,
+                ReadOutcome::Idle => return None,
+                ReadOutcome::End => panic!("pad disappeared while playing inputs"),
             };
             let now = clock_gettime(ClockId::Monotonic);
             let upper = Timestamp {

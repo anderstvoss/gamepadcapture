@@ -40,12 +40,12 @@ let policy = Policy {
     exclude: vec![],                     // caller exclusion by SourceId or sysfs path
 };
 let mut session = Session::new(LinuxBackend::open()?, policy);
-session.wait(Some(Duration::from_millis(5)))?; // or poll session.as_fd() in your own epoll
-for event in session.drain() {
+session.wait(Some(Duration::from_millis(5)))?; // or poll session.backend().as_fd() in your own epoll
+for event in session.drain()? {
     match event {
-        Event::Attached { source, evidence, access, baseline } => {}
+        Event::Attached { source, evidence, access, baseline, .. } => {}
         Event::Frame { source, seq, events, kernel_time, delivered_at } => {}
-        Event::Resynced { source, seq, snapshot } => {}
+        Event::Resynced { source, seq, snapshot, .. } => {}
         Event::Detached { source, reason } => {}
         Event::SourceFailed { source, error } => {}
     }

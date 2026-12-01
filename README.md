@@ -16,10 +16,16 @@ provides the virtual controller.
 
 The Linux crate discovers event nodes, reads native frames and monitors
 hotplug. The sys crate provides the ioctl and record-reading boundary.
-The core provides portable event values. Sessions and replay are planned
-in step 4, and capture-lab is a skeleton. The parked HID parser has its own
+The core provides portable event values, admission, source identity,
+session levels and deterministic replay. Linux sessions expose an epoll
+readiness descriptor. capture-lab is a skeleton. The parked HID parser has its own
 synthetic fixture tests. The previous implementation and fixtures are
 preserved in the [`legacy-0.1` tag](https://github.com/anderstvoss/gamepadcapture/tree/legacy-0.1).
+
+Linux sessions can require an exclusive grab on evdev. Joystick nodes,
+hidraw and SDL HIDAPI can still expose the physical controller. For the
+passthrough proof of concept, the test game can set `SDL_JOYSTICK_HIDAPI=0`
+to use SDL's evdev path.
 
 Use the pinned Rust 1.95.0 toolchain. The workspace minimum supported Rust
 version is 1.85.
